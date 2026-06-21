@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comm 파트 — 메모리 카드 게임</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: linear-gradient(160deg, #f5f0ff 0%, #eef6ff 50%, #f0f5ff 100%);
+      min-height: 100vh;
+      color: #4a4a6a;
+      padding: 1rem;
+    }
+
+    .game-title {
+      text-align: center;
+      font-size: clamp(1.25rem, 4vw, 1.6rem);
+      font-weight: 700;
+      color: #4a4a6a;
+      margin-bottom: 1rem;
+      letter-spacing: -0.02em;
+    }
+
+    main {
+      max-width: min(100vw - 2rem, 480px);
+      margin: 0 auto;
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: clamp(0.35rem, 2vw, 0.6rem);
+    }
+
+    #extra-card-slot {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .board-controls {
+      grid-column: 2 / 6;
+      grid-row: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem 0.75rem;
+      padding: 0.35rem 0.5rem;
+      background: rgba(255, 255, 255, 0.65);
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(120, 100, 180, 0.12);
+      min-height: 0;
+      align-self: stretch;
+    }
+
+    #cards-area {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: clamp(0.35rem, 2vw, 0.6rem);
+    }
+
+    .stat {
+      font-size: clamp(0.7rem, 2.2vw, 0.95rem);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .stat-timer {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn-restart {
+      padding: 0.35rem 0.75rem;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #c9b8e8, #b8d4f0);
+      color: #4a4a6a;
+      font-size: clamp(0.7rem, 2.2vw, 0.9rem);
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(120, 100, 180, 0.2);
+      transition: transform 0.15s, box-shadow 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn-restart:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(120, 100, 180, 0.25);
+    }
+
+    .btn-restart:active {
+      transform: translateY(0);
+    }
+
+    .card {
+      aspect-ratio: 1;
+      width: 100%;
+      border: none;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+      perspective: 600px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .card:disabled,
+    .card.matched {
+      cursor: default;
+    }
+
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.45s ease;
+      transform-style: preserve-3d;
+    }
+
+    .card.flipped .card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .card.matched {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    .card-face {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      box-shadow: 0 3px 10px rgba(100, 90, 150, 0.18);
+    }
+
+    .card-back {
+      background: linear-gradient(135deg, #e8d5f5 0%, #d4e4ff 50%, #dce8ff 100%);
+    }
+
+    .card-back svg {
+      width: clamp(1.1rem, 38%, 2rem);
+      height: clamp(1.1rem, 38%, 2rem);
+      color: #8a7ab8;
+      opacity: 0.85;
+    }
+
+    .card-front {
+      background: #ffffff;
+      transform: rotateY(180deg);
+      font-size: clamp(0.65rem, 2.5vw, 1rem);
+      font-weight: 600;
+      color: #4a4a6a;
+      padding: 0.25rem;
+      text-align: center;
+      word-break: keep-all;
+    }
+
+    .card:not(.flipped):not(.matched):hover .card-back {
+      box-shadow: 0 4px 14px rgba(100, 90, 150, 0.28);
+    }
+
+    #modal {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(74, 74, 106, 0.35);
+      z-index: 100;
+      padding: 1rem;
+    }
+
+    #modal[hidden] {
+      display: none;
+    }
+
+    .modal-panel {
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 2rem 2.5rem;
+      text-align: center;
+      box-shadow: 0 8px 32px rgba(100, 90, 150, 0.25);
+      max-width: 320px;
+      width: 100%;
+    }
+
+    .modal-panel h2 {
+      font-size: 1.4rem;
+      margin-bottom: 1rem;
+      color: #4a4a6a;
+    }
+
+    .modal-panel p {
+      font-size: 1rem;
+      margin-bottom: 0.5rem;
+      line-height: 1.6;
+    }
+
+    .modal-panel .btn-restart {
+      margin-top: 1.25rem;
+      padding: 0.65rem 1.5rem;
+      font-size: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <h1 class="game-title">Comm 파트 ❤️</h1>
+
+  <main>
+    <div id="board">
+      <div id="extra-card-slot"></div>
+      <div class="board-controls">
+        <span class="stat stat-timer" id="timer">00:00</span>
+        <span class="stat" id="attempts">시도: 0회</span>
+        <button type="button" class="btn-restart" id="btn-restart">다시 시작</button>
+      </div>
+      <div id="cards-area"></div>
+    </div>
+  </main>
+
+  <div id="modal" hidden>
+    <div class="modal-panel">
+      <h2>게임 완료!</h2>
+      <p id="modal-time">최종 시간: 00:00</p>
+      <p id="modal-attempts">시도: 0회</p>
+      <button type="button" class="btn-restart" id="btn-play-again">다시 하기</button>
+    </div>
+  </div>
+
+  <script>
+    const NAMES = [
+      '주은', '창환', '하나', '현진', '영웅', '형도', '민화',
+      '혜미', '지은', '현우', '희영', '조아', '태희'
+    ];
+
+    const BACK_ICONS = [
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="13" y2="14"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.5h8.6l3.9 3.9v12.1a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/><rect x="7" y="9.5" width="6" height="7.5" rx="0.8"/><line x1="8.5" y1="11.5" x2="11.5" y2="11.5"/><line x1="8.5" y1="13.5" x2="11.5" y2="13.5"/><line x1="8.5" y1="15.5" x2="11.5" y2="15.5"/><line x1="10" y1="11.5" x2="10" y2="15.5"/><path d="M16.5 11.5c.8.6.8 1.9 0 2.5"/><path d="M18 10c1.5 1.2 1.5 3.8 0 5"/></svg>'
+    ];
+
+    const extraSlotEl = document.getElementById('extra-card-slot');
+    const cardsAreaEl = document.getElementById('cards-area');
+    const timerEl = document.getElementById('timer');
+    const attemptsEl = document.getElementById('attempts');
+    const modalEl = document.getElementById('modal');
+    const modalTimeEl = document.getElementById('modal-time');
+    const modalAttemptsEl = document.getElementById('modal-attempts');
+    const btnRestart = document.getElementById('btn-restart');
+    const btnPlayAgain = document.getElementById('btn-play-again');
+
+    let cards = [];
+    let flipped = [];
+    let matchedCount = 0;
+    let attempts = 0;
+    let timerStarted = false;
+    let elapsedSeconds = 0;
+    let timerInterval = null;
+    let isChecking = false;
+    let currentBackIcon = '';
+    let lastBackIconIndex = -1;
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function pickGameBackIcon() {
+      let index;
+      do {
+        index = Math.floor(Math.random() * BACK_ICONS.length);
+      } while (index === lastBackIconIndex && BACK_ICONS.length > 1);
+      lastBackIconIndex = index;
+      currentBackIcon = BACK_ICONS[index];
+    }
+
+    function formatTime(seconds) {
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function startTimer() {
+      if (timerStarted) return;
+      timerStarted = true;
+      timerInterval = setInterval(function () {
+        elapsedSeconds++;
+        timerEl.textContent = formatTime(elapsedSeconds);
+      }, 1000);
+    }
+
+    function updateAttemptsDisplay() {
+      attemptsEl.textContent = '시도: ' + attempts + '회';
+    }
+
+    function createCardElement(name, index) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card';
+      btn.dataset.index = index;
+      btn.innerHTML =
+        '<div class="card-inner">' +
+          '<div class="card-face card-back">' + currentBackIcon + '</div>' +
+          '<div class="card-face card-front">' + name + '</div>' +
+        '</div>';
+      btn.addEventListener('click', function () {
+        onCardClick(index);
+      });
+      return btn;
+    }
+
+    function renderBoard() {
+      extraSlotEl.innerHTML = '';
+      cardsAreaEl.innerHTML = '';
+      extraSlotEl.appendChild(createCardElement(cards[25], 25));
+      for (let i = 0; i < 25; i++) {
+        cardsAreaEl.appendChild(createCardElement(cards[i], i));
+      }
+    }
+
+    function getCardEl(index) {
+      if (index === 25) {
+        return extraSlotEl.querySelector('.card');
+      }
+      return cardsAreaEl.children[index];
+    }
+
+    function onCardClick(index) {
+      if (isChecking) return;
+
+      const cardEl = getCardEl(index);
+      if (cardEl.classList.contains('flipped') || cardEl.classList.contains('matched')) return;
+      if (flipped.length >= 2) return;
+
+      startTimer();
+      cardEl.classList.add('flipped');
+      flipped.push(index);
+
+      if (flipped.length < 2) return;
+
+      attempts++;
+      updateAttemptsDisplay();
+      isChecking = true;
+
+      const first = flipped[0];
+      const second = flipped[1];
+      const match = cards[first] === cards[second];
+
+      if (match) {
+        getCardEl(first).classList.add('matched');
+        getCardEl(second).classList.add('matched');
+        matchedCount++;
+        flipped = [];
+        isChecking = false;
+
+        if (matchedCount === 13) {
+          stopTimer();
+          showWinModal();
+        }
+      } else {
+        setTimeout(function () {
+          getCardEl(first).classList.remove('flipped');
+          getCardEl(second).classList.remove('flipped');
+          flipped = [];
+          isChecking = false;
+        }, 800);
+      }
+    }
+
+    function showWinModal() {
+      modalTimeEl.textContent = '최종 시간: ' + formatTime(elapsedSeconds);
+      modalAttemptsEl.textContent = '시도: ' + attempts + '회';
+      modalEl.hidden = false;
+    }
+
+    function hideWinModal() {
+      modalEl.hidden = true;
+    }
+
+    function initGame() {
+      stopTimer();
+      cards = shuffle(NAMES.concat(NAMES));
+      flipped = [];
+      matchedCount = 0;
+      attempts = 0;
+      timerStarted = false;
+      elapsedSeconds = 0;
+      isChecking = false;
+      timerEl.textContent = '00:00';
+      updateAttemptsDisplay();
+      hideWinModal();
+      pickGameBackIcon();
+      renderBoard();
+    }
+
+    btnRestart.addEventListener('click', initGame);
+    btnPlayAgain.addEventListener('click', initGame);
+
+    initGame();
+  </script>
+</body>
+</html>
